@@ -48,6 +48,8 @@ When a member asks for something their plan does not include, the answer says so
 
 ## Connect
 
+EducatedBets is listed in Claude's connector directory: in Claude, open Settings → Connectors, browse, and search for EducatedBets.
+
 ### Claude (web, desktop, phone)
 
 Settings → Connectors → **Add custom connector** → paste `https://educatedbets.net/mcp` → **Add**. The no-account tools work at once. The first time you ask a member question, Claude shows **Connect**: sign in to EducatedBets (Google, email code or password), read the consent page and choose **Allow**.
