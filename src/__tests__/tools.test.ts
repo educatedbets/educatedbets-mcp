@@ -394,11 +394,12 @@ describe("cold read 12-19", () => {
       expect(JSON.stringify(a), n).not.toMatch(/Sign in|14-day trial|\/signup\?/);
     }
   });
-  it("member tool without a key: names the place to make one; in ChatGPT says member tools do not work there yet", async () => {
+  it("member tool without a key: names the place to make one; in ChatGPT asks for the sign-in only (no key there)", async () => {
     const a = await run("game_lean", "anon");
     expect(a.summary).toMatch(/needs an EducatedBets account\. Connect your account when this app asks you to sign in, or add a member key \(Profile, then Connect an assistant\)\.$/);
     const c = await runTool(tool("game_lean"), { game_id: G }, { app: mockApp(WHO.anon), who: WHO.anon, now: NOW, client: "openai-mcp/1.0.0" });
-    expect(c.summary).toMatch(/Member tools are not available in ChatGPT yet; they work in Claude and in apps that can sign in or take a key\./);
+    expect(c.summary).toMatch(/needs an EducatedBets account\. Connect your account when this app asks you to sign in\./);
+    expect(c.summary).not.toMatch(/not available|member key|Claude/);
   });
   it("our chance in words, plan locks in words, likely scores with team names, units by sport", async () => {
     const g = await run("game_lean", "pro");

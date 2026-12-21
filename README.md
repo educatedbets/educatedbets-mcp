@@ -75,7 +75,7 @@ claude mcp add --transport http educatedbets https://educatedbets.net/mcp --head
 
 Leave `headers` out for the no-account tools. More in [`examples/`](examples): `curl.sh` (raw JSON-RPC), `client.mjs` (official TypeScript SDK), `claude-code.sh`, `mcp.json`, `prompts.md`.
 
-**ChatGPT** can add the server with no authentication and answers the no-account questions. It cannot sign in to EducatedBets yet.
+**ChatGPT** (web): Plugins, then **Add custom MCP server**, paste the URL and choose **OAuth or no authentication**. The no-account tools work straight away; a member tool makes ChatGPT offer to connect your EducatedBets account.
 
 ## Auth
 
@@ -83,6 +83,7 @@ Two ways to be a member, both sent as `Authorization: Bearer …`:
 
 1. **OAuth 2.1 sign-in** (what Claude uses), per the MCP authorization spec:
    - A member tool called with no credential answers **HTTP 401** with `WWW-Authenticate: Bearer … resource_metadata="https://educatedbets.net/.well-known/oauth-protected-resource/mcp"` ("lazy" sign-in: `initialize`, `tools/list` and the no-account tools never ask).
+   - ChatGPT instead gets a normal JSON-RPC result with `isError: true` and `_meta["mcp/www_authenticate"]` carrying the same challenge, and every tool declares `_meta.securitySchemes` (`noauth` + `oauth2` for the no-account tools, `oauth2` for member tools), which is how ChatGPT decides to show its sign-in.
    - Protected resource metadata (RFC 9728) names the authorization server `https://educatedbets.net`, whose metadata (RFC 8414) is at `/.well-known/oauth-authorization-server`.
    - Dynamic client registration (RFC 7591), public clients only. Redirect URIs must be Claude's callback (`https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`) or a loopback address (port ignored, for Claude Code and other native apps).
    - Authorization code with **PKCE S256 only**; `state` and `iss` returned; the member approves on a consent page after the site's normal sign-in.

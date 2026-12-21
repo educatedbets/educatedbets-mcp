@@ -10,6 +10,20 @@ import { DISCLOSURE, SITE, tagLinks, type Who } from "./wording";
 
 export const ALL_TOOLS: ToolDef[] = [...PUBLIC_TOOLS, ...MEMBER_TOOLS];
 
+const SITE_ORIGIN = (process.env.MCP_SITE_URL || "https://educatedbets.net").replace(/\/+$/, "");
+/** RFC 9728 protected resource metadata for this server (served by the main app). */
+export const RESOURCE_METADATA_URL = `${SITE_ORIGIN}/.well-known/oauth-protected-resource/mcp`;
+/** The WWW-Authenticate challenge: on HTTP 401s, and in a member tool's result for ChatGPT (below). */
+export const challenge = (metadataUrl: string, error: string | null, description: string): string =>
+  `Bearer realm="educatedbets"${error ? `, error="${error}"` : ""}, error_description="${description.replace(/["\\]/g, "")}", resource_metadata="${metadataUrl}", scope="mcp"`;
+
+/**
+ * Per-tool auth for ChatGPT (OpenAI "Triggering authentication UI", 12-21): no-account tools run anonymously and
+ * also with a sign-in; member tools need the sign-in. Other clients ignore this _meta.
+ */
+const SIGN_IN = { type: "oauth2", scopes: ["mcp"] } as const;
+export const securitySchemesFor = (t: ToolDef) => (t.anonymous ? [{ type: "noauth" }, SIGN_IN] : [SIGN_IN]);
+
 /** The first 512 characters stand alone (OpenAI's guide); key details come after. Designer cold read 12-19. */
 export const SERVER_INSTRUCTIONS =
   "EducatedBets is a sports analytics site. Use these tools when someone asks about today's games, which side we lean to and why, " +
@@ -43,11 +57,14 @@ export function buildServer(opts: {
   app: MainApp; who: Who; onCall?: (c: CallLog) => void; now?: () => number;
   /** No-key answers only (they are the same for everyone). */
   cache?: AnswerCache;
-  /** The caller's app (user-agent), e.g. to say member tools do not work in ChatGPT yet. */
+  /** The caller's app (user-agent), e.g. for ChatGPT's sign-in wording. */
   client?: string | null;
   /** The caller's app as a short slug (claude, chatgpt, …, other): every link's utm_source. */
   clientSlug?: string | null;
+  /** RFC 9728 metadata URL named in the sign-in challenge (default RESOURCE_METADATA_URL). */
+  resourceMetadataUrl?: string;
 }): McpServer {
+  const metadataUrl = opts.resourceMetadataUrl ?? RESOURCE_METADATA_URL;
   const server = new McpServer(
     { name: "educatedbets", title: "EducatedBets", version: "0.1.0", websiteUrl: SITE },
     { instructions: SERVER_INSTRUCTIONS },
@@ -64,6 +81,7 @@ export function buildServer(opts: {
         idempotentHint: t.readOnly,
         openWorldHint: false,
       },
+      _meta: { securitySchemes: securitySchemesFor(t) },
     }, async (args: Record<string, unknown>) => {
       const started = Date.now();
       const ctx: ToolCtx = { app: opts.app, who: opts.who, now: opts.now ? opts.now() : Date.now(), client: opts.client ?? null };
@@ -75,7 +93,16 @@ export function buildServer(opts: {
       const ok = a.available !== false && a.locked !== true;
       const gid = typeof args?.game_id === "string" ? args.game_id.slice(0, 80) : null;
       opts.onCall?.({ tool: t.name, ok, ms: Date.now() - started, argsHash: argsHash(args), gameIds: gid });
-      return { content: [{ type: "text" as const, text: JSON.stringify(a) }], structuredContent: a };
+      const content = [{ type: "text" as const, text: JSON.stringify(a) }];
+      // A member tool with no sign-in (only ChatGPT gets this far: other HTTP clients get the 401 in http.ts): an error
+      // result carrying the challenge, which is what makes ChatGPT show its "Connect" sign-in.
+      if (!t.anonymous && opts.who.anon) {
+        return {
+          content, structuredContent: a, isError: true,
+          _meta: { "mcp/www_authenticate": [challenge(metadataUrl, "invalid_token", "Sign in to EducatedBets for this tool")] },
+        };
+      }
+      return { content, structuredContent: a };
     });
   }
   return server;

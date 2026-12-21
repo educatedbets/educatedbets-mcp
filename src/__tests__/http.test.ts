@@ -193,11 +193,35 @@ describe("OAuth sign-in (lazy: only member tools ask for it)", () => {
     expect(r.status).toBe(200);
     expect(r.headers.get("www-authenticate")).toBeNull();
   });
-  it("ChatGPT (cannot sign in to us) keeps the plain-text answer instead of a 401", async () => {
+  it("ChatGPT: a member tool with no sign-in → 200 error result carrying mcp/www_authenticate (starts ChatGPT's Connect)", async () => {
     const url = await serve();
     const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "openai-mcp/1.0.0" }, body: JSON.stringify(call(44, "game_lean", { game_id: "g1abcdef" })) });
     expect(r.status).toBe(200);
-    expect(((await r.json()) as any).result.structuredContent.summary).toMatch(/not available in ChatGPT yet/);
+    const res = ((await r.json()) as any).result;
+    expect(res.isError).toBe(true);
+    expect(res.structuredContent.summary).toMatch(/needs an EducatedBets account\. Connect your account when this app asks you to sign in\./);
+    const ch = res._meta["mcp/www_authenticate"];
+    expect(ch).toHaveLength(1);
+    expect(ch[0]).toMatch(/^Bearer /);
+    expect(ch[0]).toContain('resource_metadata="https://educatedbets.net/.well-known/oauth-protected-resource/mcp"');
+    expect(ch[0]).toMatch(/error="[a-z_]+"/);
+    expect(ch[0]).toMatch(/error_description="[^"]+"/);
+    // a no-account tool from ChatGPT: a normal result, no challenge
+    const ok = ((await (await fetch(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": "openai-mcp/1.0.0" }, body: JSON.stringify(call(45, "todays_games")) })).json()) as any).result;
+    expect(ok.isError).toBeFalsy();
+    expect(ok._meta?.["mcp/www_authenticate"]).toBeUndefined();
+  });
+  it("tools/list: securitySchemes per tool (no-account tools noauth + oauth2, member tools oauth2 only)", async () => {
+    const url = await serve();
+    const tools = ((await (await rpc(url, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json()) as any).result.tools as Array<any>;
+    const types = (n: string) => tools.find((t) => t.name === n)._meta.securitySchemes.map((s: any) => s.type);
+    expect(types("todays_games")).toEqual(["noauth", "oauth2"]);
+    expect(types("game_lean")).toEqual(["oauth2"]);
+    for (const t of tools) {
+      expect(t._meta.securitySchemes.find((s: any) => s.type === "oauth2").scopes, t.name).toEqual(["mcp"]);
+      expect(t.annotations, t.name).toMatchObject({ destructiveHint: false, openWorldHint: false });
+      expect(typeof t.annotations.readOnlyHint, t.name).toBe("boolean");
+    }
   });
   it("an OAuth token signs in as its own member; two members' tokens never mix", async () => {
     const url = await serve();

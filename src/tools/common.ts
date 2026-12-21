@@ -23,7 +23,7 @@ export interface ToolDef {
 
 // ── Standard answers ─────────────────────────────────────────────────────────
 
-/** ChatGPT has no key field (only OAuth or no sign-in), so member tools cannot work there yet. */
+/** ChatGPT has no key field (only OAuth or no sign-in): its sign-in sentence leaves the key out. */
 export const isChatGpt = (client: string | null | undefined): boolean => /openai|chatgpt/i.test(String(client ?? ""));
 
 /** A member tool called without a key. */
@@ -36,7 +36,7 @@ export function accountNeeded(tool: string, what: string, client?: string | null
     url: plansUrl(tool),
   };
   if (isChatGpt(client)) {
-    return { ...base, summary: `${what} needs an EducatedBets account. Member tools are not available in ChatGPT yet; they work in Claude and in apps that can sign in or take a key.` };
+    return { ...base, summary: `${what} needs an EducatedBets account. Connect your account when this app asks you to sign in.` };
   }
   return {
     ...base,

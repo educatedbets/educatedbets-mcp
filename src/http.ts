@@ -14,7 +14,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { createMainApp, type MainApp } from "./main-app";
 import { createAnswerCache, type AnswerStore } from "./answer-cache";
 import { checkLimits, type AnonLimits, type Counter } from "./rate-limit";
-import { ALL_TOOLS, buildServer, type CallLog } from "./server";
+import { ALL_TOOLS, RESOURCE_METADATA_URL, buildServer, challenge, type CallLog } from "./server";
 import type { Usage } from "./usage";
 import { ANON, clientSlug, type ClientSlug, type Who } from "./wording";
 
@@ -60,10 +60,7 @@ const wantsPage = (req: IncomingMessage): boolean => {
 const KEY_RE = /^eb[ko]_[A-Za-z0-9_-]{43}$/;
 /** Member tools: calling one without a credential answers 401 (the sign-in challenge). */
 const MEMBER_TOOL_NAMES = new Set(ALL_TOOLS.filter((t) => !t.anonymous).map((t) => t.name));
-const SITE_ORIGIN = (process.env.MCP_SITE_URL || "https://educatedbets.net").replace(/\/+$/, "");
-export const RESOURCE_METADATA_URL = `${SITE_ORIGIN}/.well-known/oauth-protected-resource/mcp`;
-export const challenge = (metadataUrl: string, error: string | null, description: string): string =>
-  `Bearer realm="educatedbets"${error ? `, error="${error}"` : ""}, error_description="${description.replace(/["\\]/g, "")}", resource_metadata="${metadataUrl}", scope="mcp"`;
+export { RESOURCE_METADATA_URL, challenge };
 /** initialize / tools/list may reuse a key check this young; a tools/call always checks the key again, so a removed
  * key gets the 401 on its very next call. */
 const WHO_TTL_MS = 30_000;
@@ -226,8 +223,9 @@ export function createHandler(deps: HttpDeps) {
     }
 
     // Lazy sign-in: a member tool called with no credential gets the HTTP 401 challenge, before the MCP SDK runs (a tool
-    // result inside a 200 would never start the client's sign-in). ChatGPT cannot complete our sign-in (its callback is
-    // not on our allow-list), so it keeps the plain-text answer that names what the tool needs.
+    // result inside a 200 would never start Claude's sign-in). ChatGPT starts its sign-in from the tool result instead
+    // (OpenAI's "Triggering authentication UI": securitySchemes on the tool + _meta["mcp/www_authenticate"] in an
+    // error result, added in server.ts), so it gets a 200 here.
     if (!bearer) {
       const calls = Array.isArray(body) ? body.filter(isToolCall) : toolCall ? [toolCall] : [];
       if (slug !== "chatgpt" && calls.some((c) => MEMBER_TOOL_NAMES.has(toolNameOf(c) ?? ""))) {
@@ -256,8 +254,8 @@ export function createHandler(deps: HttpDeps) {
     }
 
     const server = buildServer({
-      app, who, cache, clientSlug: slug,
-      // Member tools say they do not work in ChatGPT yet: by the app named at initialize, or the user-agent.
+      app, who, cache, clientSlug: slug, resourceMetadataUrl: metadataUrl,
+      // ChatGPT's sign-in wording (no member key there): by the app named at initialize, or the user-agent.
       client: slug === "chatgpt" && !/openai|chatgpt/i.test(client ?? "") ? "chatgpt" : client,
       onCall: (c) => {
         deps.log({ ...c, keyId: who.keyId, uid: who.uid, ipHash });
