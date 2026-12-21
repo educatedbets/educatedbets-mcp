@@ -56,8 +56,8 @@ describe("tool list", () => {
   it("every description says when to use the tool, and none promises member tools in ChatGPT", async () => {
     for (const t of ALL_TOOLS) expect(t.description, t.name).toMatch(/^Use this when /);
     const { SERVER_INSTRUCTIONS, KEY_NOTE } = await import("../server");
-    expect(KEY_NOTE).toMatch(/not yet in ChatGPT/);
-    expect(SERVER_INSTRUCTIONS).toMatch(/ChatGPT cannot sign in to EducatedBets yet/);
+    expect(KEY_NOTE).not.toMatch(/ChatGPT/);
+    expect(SERVER_INSTRUCTIONS).not.toMatch(/ChatGPT/);
     expect(SERVER_INSTRUCTIONS).toContain("Research, not advice. 21+, bet responsibly.");
     expect(SERVER_INSTRUCTIONS).not.toMatch(/18\+/);
     expect(bannedIn(SERVER_INSTRUCTIONS)).toEqual([]);

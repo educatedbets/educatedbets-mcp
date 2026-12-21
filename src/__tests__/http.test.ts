@@ -62,7 +62,7 @@ describe("Streamable HTTP endpoint", () => {
     const tools = list.result.tools as Array<{ name: string; description: string; annotations: { readOnlyHint: boolean } }>;
     expect(tools).toHaveLength(28);
     expect(tools.filter((t) => !t.annotations.readOnlyHint).map((t) => t.name)).toEqual(["open_breakdown"]);
-    expect(tools.find((t) => t.name === "market_signals")!.description).toMatch(/Needs the member's EducatedBets account: sign in when asked, or a member key \(not yet in ChatGPT\)\./);
+    expect(tools.find((t) => t.name === "market_signals")!.description).toMatch(/Needs the member's EducatedBets account: sign in when asked, or a member key\./);
     for (const t of tools) expect(t.description, t.name).toMatch(/Research, not advice\. 21\+, bet responsibly\.$/);
   });
 

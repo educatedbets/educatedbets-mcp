@@ -18,10 +18,10 @@ export const SERVER_INSTRUCTIONS =
   "Signed in to their EducatedBets account: what their plan shows on the site. Always give the link in the answer. " +
   `Times are US Eastern. ${DISCLOSURE} Gambling problem? Call 1-800-GAMBLER. ` +
   "Members connect by signing in when the app asks (OAuth), or with a personal key from educatedbets.net (Profile, then Connect an assistant) " +
-  "sent as Authorization: Bearer. ChatGPT cannot sign in to EducatedBets yet, so there only the tools that need no account work.";
+  "sent as Authorization: Bearer. Where neither works, only the tools that need no account are available.";
 
 /** Added to every member tool's description. */
-export const KEY_NOTE = "Needs the member's EducatedBets account: sign in when asked, or a member key (not yet in ChatGPT).";
+export const KEY_NOTE = "Needs the member's EducatedBets account: sign in when asked, or a member key.";
 
 export interface CallLog { tool: string; ok: boolean; ms: number; argsHash: string; gameIds: string | null }
 
