@@ -12,6 +12,7 @@ import {
   type Answer, type GameInfo, type ToolCtx, type ToolDef, amountText, chanceSentence, findGame, gameIdArg, gateOf, isSoccer,
   leagueArg, matchup, noSuchGame, notAvailable, openLocked, planLocked, quiet, sameLeague, splitMatchup, unavailableNow,
 } from "./common";
+import { breakEvenPct } from "./public";
 
 const SPORT = z.string().max(24).optional().describe('League code, e.g. "NBA", "NFL", "NHL", "NCAAB" or "soccer". Leave out for every sport.');
 const GAME_ID = z.string().max(80).describe("The game_id from todays_games.");
@@ -70,11 +71,26 @@ const myPlan: ToolDef = {
   },
 };
 
+/** An official (published) lean row: side, our chance, posted odds with the sportsbook, break-even chance and gap. */
+function officialLean(r: any) {
+  const our = r.prob != null ? pct1(r.prob, true) : null;
+  const posted = oddsWithBook(r.o, r.book);
+  const be = posted ? breakEvenPct(posted.odds) : null;
+  return {
+    side: cleanSentence(r.rb, 120), market: MARKET_NAME[String(r.bt)] ?? name(r.bt),
+    // A total's line is a number of points, never signed ("36.5", not "+36.5").
+    line: MARKET_NAME[String(r.bt)] === "total" ? (lineText(r.ln)?.replace(/^\+/, "") ?? null) : lineText(r.ln),
+    our_chance_pct: our, posted_odds: posted, break_even_pct: be,
+    gap_pct_points: our != null && be != null ? Math.round((our - be) * 10) / 10 : null,
+    result: r.resolved === true ? (r.won === true ? "won" : r.won === false ? "lost" : "push or void") : null,
+  };
+}
+
 // ── game_lean ────────────────────────────────────────────────────────────────
 const gameLean: ToolDef = {
   name: "game_lean",
   title: "Game lean",
-  description: "Use this when someone asks which side EducatedBets leans to on one game. Returns the side, the chance we give it where the member's plan shows it, and the posted odds with the sportsbook. Still answers after the game starts. A lean is our read, never a sure thing.",
+  description: "Use this when someone asks which side EducatedBets leans to on one game. Returns our lean: the side, the chance we give it where the member's plan shows it, the posted odds with the sportsbook, the chance those odds need to break even, and the gap. On a game with no published lean it names the model's lean only when our chance beats what the odds need; otherwise it says there is no lean and names no side. Still answers after the game starts. A lean is our read, never a sure thing.",
   input: { game_id: GAME_ID }, readOnly: true, anonymous: false,
   async run(args, ctx) {
     const tool = "game_lean";
@@ -96,15 +112,10 @@ const gameLean: ToolDef = {
         if (r.unlock === "open") return openLocked(tool, url, `Our lean on ${m}`, { ...head, market: MARKET_NAME[String(r.leanMarket)] ?? null });
         return planLocked(tool, r.requiredLevel, url, `Our lean on ${m}`, head);
       }
-      const lean = {
-        side: cleanSentence(r.rb, 120), market: MARKET_NAME[String(r.bt)] ?? name(r.bt), line: lineText(r.ln),
-        our_chance_pct: r.prob != null ? pct1(r.prob, true) : null,
-        posted_odds: oddsWithBook(r.o, r.book),
-        result: r.resolved === true ? (r.won === true ? "won" : r.won === false ? "lost" : "push or void") : null,
-      };
+      const lean = officialLean(r);
       let summary = `${m}: our lean is ${lean.side}.`;
       if (lean.our_chance_pct != null) summary += ` ${chanceSentence(lean.side, lean.market, lean.our_chance_pct)}`;
-      if (lean.posted_odds) summary += ` Posted odds: ${oddsAt(lean.posted_odds)}.`;
+      if (lean.posted_odds) summary += ` Posted odds: ${oddsAt(lean.posted_odds)}; they need ${pctText(lean.break_even_pct)} to break even.`;
       if (lean.result) summary += ` Result: ${lean.result}.`;
       else if (started) summary += " The game is under way.";
       return { ...head, official: true, lean, more_leans_on_this_game: Math.max(0, d.gp.length - 1), url, summary };
@@ -117,15 +128,83 @@ const gameLean: ToolDef = {
     }
     const ml = q.modelLean && typeof q.modelLean === "object" ? q.modelLean : null;
     if (ml && !started) {
-      const lean = { side: cleanSentence(ml.text, 120), market: name(ml.market), our_chance_pct: pct1(ml.modelPct), posted_odds: oddsWithBook(ml.odds, ml.book) };
-      return {
-        ...head, official: false, model_lean: lean, url,
-        summary: `${m}: we did not publish a lean on this game. Our model's read, which is not counted in the record, is ${lean.side}${lean.our_chance_pct != null ? `; we give it a ${pctText(lean.our_chance_pct)} chance` : ""}${lean.posted_odds ? `; odds ${oddsAt(lean.posted_odds)}` : ""}.`,
-      };
+      const ans = await modelLeanWithOdds(ctx, id, ml, head);
+      if ("lean" in ans) {
+        return { ...head, official: false, model_lean: ans.lean, url, summary: `${m}: we did not publish a lean on this game. ${modelLeanSentence(ans.lean)}` };
+      }
+      return { ...head, official: false, model_lean: null, no_lean: true, url, summary: `${m}: no lean. ${ans.none}` };
     }
     return { ...head, lean: null, url, summary: `${m}: we did not publish a lean on this game.` };
   },
 };
+
+// ── the model's lean, always with its posted odds ────────────────────────────
+/** A model's lean as the MCP answers it: never without its posted odds, sportsbook, break-even chance and gap. */
+export interface ModelLeanOut {
+  side: string; market: string | null; line: string | null; our_chance_pct: number;
+  posted_odds: OddsOut; break_even_pct: number; gap_pct_points: number;
+}
+const NO_LEAN_AGREES = "Our number agrees with the market on this game, so we name no side.";
+const NO_LEAN_NO_ODDS = "No sportsbook has odds we can set our number against right now, so we name no side.";
+
+/** Pure: which side (and line) of the game the model lean's text names. Exported for tests. */
+export function leanSideOf(text: string, market: string, home: string | null, away: string | null): { side: Side; line: number | null } | null {
+  if (market === "moneyline") {
+    if (text === "Draw") return { side: "draw", line: null };
+    const t = text.replace(/ to win$/, "");
+    return home && t === home ? { side: "home", line: null } : away && t === away ? { side: "away", line: null } : null;
+  }
+  if (market === "spread") {
+    const mm = /^(.*) ([+-]?\d+(?:\.\d+)?)$/.exec(text);
+    if (!mm) return null;
+    const side: Side | null = home && mm[1] === home ? "home" : away && mm[1] === away ? "away" : null;
+    return side ? { side, line: Number(mm[2]) } : null;
+  }
+  const mm = /^(Over|Under) (\d+(?:\.\d+)?)$/.exec(text);
+  return mm ? { side: mm[1] === "Over" ? "over" : "under", line: Number(mm[2]) } : null;
+}
+
+/** Pure: the sportsbook for a model lean's odds. The book that posts the very odds the model was compared with comes
+ *  first; otherwise the best odds for the same side at the same line. Exported for tests. */
+export function bookForLean(books: any[], market: string, at: { side: Side; line: number | null }, want: number | null): OddsOut | null {
+  const cands: OddsOut[] = [];
+  for (const b of books) {
+    let odds: unknown, line: unknown = null;
+    if (market === "moneyline") odds = at.side === "home" ? b.homeMoneyline : at.side === "away" ? b.awayMoneyline : at.side === "draw" ? b.drawMoneyline : null;
+    else if (market === "spread") { odds = at.side === "home" ? b.homeSpreadOdds : b.awaySpreadOdds; line = at.side === "home" ? b.homeSpread : b.awaySpread; }
+    else { odds = at.side === "over" ? b.overOdds : b.underOdds; line = b.overUnder; }
+    if (market !== "moneyline" && !(typeof line === "number" && at.line != null && Math.abs(line - at.line) < 1e-9)) continue;
+    const o = oddsWithBook(odds, b.title ?? b.key);
+    if (o) cands.push(o);
+  }
+  return cands.find((c) => c.odds === want) ?? cands.sort((x, y) => decimal(y.odds) - decimal(x.odds))[0] ?? null;
+}
+
+/**
+ * The model's lean (a game with no published lean) with the posted odds and sportsbook it is set against, the chance
+ * those odds need to break even and the gap. The main app's modelLean carries the odds but no sportsbook (book: null),
+ * so the sportsbook comes from the game's odds board. A side is named only when our chance beats the break-even
+ * chance; otherwise the answer is "no lean" and names no side.
+ */
+async function modelLeanWithOdds(ctx: ToolCtx, id: string, ml: any, head: { home: string | null; away: string | null }): Promise<{ lean: ModelLeanOut } | { none: string }> {
+  const side = cleanSentence(ml.text, 120), market = MARKET_NAME[String(ml.market)] ?? null, ours = pct1(ml.modelPct);
+  if (!side || !market || ours == null) return { none: NO_LEAN_AGREES };
+  let posted = oddsWithBook(ml.odds, ml.book);
+  const at = leanSideOf(String(ml.text), market, head.home, head.away);
+  if (!posted && at) {
+    const res = await ctx.app.get(`/api/games/${encodeURIComponent(id)}/line-shop`).catch(() => null);
+    const books: any[] = res?.status === 200 && Array.isArray(res.body?.bookmakers) ? res.body.bookmakers : [];
+    posted = bookForLean(books, market, at, typeof ml.odds === "number" ? ml.odds : null);
+  }
+  if (!posted) return { none: NO_LEAN_NO_ODDS };
+  const be = breakEvenPct(posted.odds);
+  const gap = Math.round((ours - be) * 10) / 10;
+  if (!(gap > 0)) return { none: NO_LEAN_AGREES };
+  return { lean: { side, market, line: at?.line != null && market === "spread" ? lineText(at.line) : at?.line != null ? String(at.line) : null, our_chance_pct: ours, posted_odds: posted, break_even_pct: be, gap_pct_points: gap } };
+}
+
+const modelLeanSentence = (l: ModelLeanOut): string =>
+  `Our model's lean, which is not counted in the record, is ${l.side}. ${chanceSentence(l.side, l.market, l.our_chance_pct)} The posted odds, ${oddsAt(l.posted_odds)}, need ${pctText(l.break_even_pct)} to break even, so our number is ${l.gap_pct_points.toFixed(1)} points above what the odds need.`;
 
 // ── breakdown / open_breakdown ───────────────────────────────────────────────
 function breakdownAnswer(tool: string, id: string, m: string, reasons: any, head: Record<string, unknown>, extra: Record<string, unknown>, url: string): Answer {
@@ -134,6 +213,47 @@ function breakdownAnswer(tool: string, id: string, m: string, reasons: any, head
   return {
     ...head, lean, reasons_for: forList, ...(against.length ? { reasons_against: against } : {}), ...extra, url,
     summary: `${m}${lean ? `: the lean is ${lean}` : ""}. ${forList.length ? `For: ${forList.slice(0, 3).join("; ")}.` : ""}${against.length ? ` Against: ${against.slice(0, 2).join("; ")}.` : ""}`.replace(/\s+/g, " ").trim(),
+  };
+}
+
+/**
+ * An opened game with no written reasons for and against. They come only from the model's own run (its factors);
+ * nothing writes them when a game is opened, on the site either, so waiting would not help. Instead of a dead end the
+ * answer gives what the opened game page shows: the lean with its odds, break-even chance and gap, and the plain facts.
+ */
+async function noReasonsAnswer(ctx: ToolCtx, id: string, m: string, d: Awaited<ReturnType<typeof detailFor>>, g: { game_time?: unknown; status?: unknown },
+  head: Record<string, unknown> & { home: string | null; away: string | null }, extra: Record<string, unknown>, url: string): Promise<Answer> {
+  const started = g.game_time ? hasStarted(g.game_time, ctx.now) : g.status !== "scheduled";
+  const parts: string[] = [];
+  let leanOut: Record<string, unknown> = { lean: null };
+  const r = d.gp.find((x: any) => x?.locked !== true && x?.rb);
+  const ml = d.q && d.q.locked !== true && d.q.modelLean && typeof d.q.modelLean === "object" ? d.q.modelLean : null;
+  if (r) {
+    const l = officialLean(r);
+    leanOut = { official: true, lean: l };
+    parts.push(`Our lean is ${l.side}.`);
+    if (l.our_chance_pct != null) parts.push(chanceSentence(l.side, l.market, l.our_chance_pct));
+    if (l.posted_odds) parts.push(`Posted odds: ${oddsAt(l.posted_odds)}; they need ${pctText(l.break_even_pct)} to break even.`);
+  } else if (ml && !started) {
+    const a = await modelLeanWithOdds(ctx, id, ml, head);
+    if ("lean" in a) { leanOut = { official: false, model_lean: a.lean }; parts.push(`We did not publish a lean on this game. ${modelLeanSentence(a.lean)}`); }
+    else { leanOut = { official: false, model_lean: null, no_lean: true }; parts.push(`No lean. ${a.none}`); }
+  } else parts.push("We did not publish a lean on this game.");
+  let facts: string[] = [];
+  const fr = await ctx.app.get(`/api/games/${encodeURIComponent(id)}/facts`).catch(() => null);
+  if (fr?.status === 200 && Array.isArray(fr.body?.facts)) {
+    const per: Record<string, string[]> = { home: [], away: [], other: [] };
+    for (const f of fr.body.facts) {
+      const mm = /^(home|away)_(.+)$/.exec(String(f?.id ?? ""));
+      const t = FACT_NAME[mm ? mm[2] : String(f?.id ?? "")] ? cleanSentence(f?.text, 200) : null;
+      if (t) per[mm ? mm[1] : "other"].push(t);
+    }
+    // Both teams, side by side (the board lists one team's facts first).
+    for (let i = 0; facts.length < 6 && i < 6; i++) for (const k of ["away", "home", "other"]) if (per[k][i] && facts.length < 6) facts.push(per[k][i]);
+  }
+  return {
+    ...head, ...leanOut, written_reasons: false, reasons_for: [], ...(facts.length ? { facts } : {}), ...extra, url,
+    summary: `${m} is open. We have no written reasons for and against on this game; here is what is behind it. ${parts.join(" ")}${facts.length ? ` ${facts.slice(0, 3).join(" ")}` : ""}`.replace(/\s+/g, " ").trim(),
   };
 }
 
@@ -162,7 +282,7 @@ const breakdown: ToolDef = {
         summary: `${m} is not open for you yet. open_breakdown opens it and uses one of today's opens${left ? ` (${left})` : ""}.`,
       };
     }
-    if (!d.reasons) return { ...head, open: true, url, summary: `${m} is open, but no breakdown is written for it yet.` };
+    if (!d.reasons) return noReasonsAnswer(ctx, id, m, d, g, head, { open: true, ...(d.all ? {} : { opens_left_today: d.remaining }) }, url);
     return breakdownAnswer(tool, id, m, d.reasons, head, { open: true, ...(d.all ? {} : { opens_left_today: d.remaining }) }, url);
   },
 };
@@ -192,7 +312,10 @@ const openBreakdown: ToolDef = {
     const m = matchup({ away: head.away, home: head.home });
     const extra = { opened: true, used_an_open: o.spent === true, opens_left_today: left };
     const tail = ` ${o.spent === true ? "This used one of today's opens" : "This did not use an open"}${typeof left === "number" ? `; ${left} left today.` : "."}`;
-    if (!d.reasons) return { ...head, ...extra, url, summary: `${m} is open, but no breakdown is written for it yet.${tail}` };
+    if (!d.reasons) {
+      const a = await noReasonsAnswer(ctx, id, m, d, g, head, extra, url);
+      return { ...a, summary: `${a.summary}${tail}` };
+    }
     const a = breakdownAnswer(tool, id, m, d.reasons, head, extra, url);
     return { ...a, summary: `${a.summary}${tail}` };
   },
