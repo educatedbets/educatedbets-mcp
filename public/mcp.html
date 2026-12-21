@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Connect EducatedBets to Claude, ChatGPT and other assistants</title>
+<meta name="description" content="Add EducatedBets to Claude, ChatGPT or any app that takes an MCP server address. Ask about today's games, which side we lean to and why, the odds and the sportsbook, line moves and our full record.">
+<link rel="canonical" href="https://educatedbets.net/mcp">
+<meta name="robots" content="index,follow">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="EducatedBets">
+<meta property="og:title" content="Connect EducatedBets to Claude, ChatGPT and other assistants">
+<meta property="og:description" content="Ask your assistant about today's games, which side we lean to and why, the odds and the sportsbook, and our full record.">
+<meta property="og:url" content="https://educatedbets.net/mcp">
+<link rel="preload" href="/command-center/v3/assets/anybody-100-900.bde27395.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:'Signs';font-weight:100 900;font-stretch:50% 150%;font-display:swap;unicode-range:U+2B,U+2212;src:url(/command-center/v3/assets/signs-bold.8b72ec4a.woff2) format('woff2')}
+@font-face{font-family:'Anybody';font-style:normal;font-weight:100 900;font-stretch:50% 150%;font-display:swap;src:url(/command-center/v3/assets/anybody-100-900.bde27395.woff2) format('woff2')}
+@font-face{font-family:'Anybody Fallback';font-weight:400;src:local('Arial'),local('ArialMT'),local('Liberation Sans');size-adjust:87.1%}
+@font-face{font-family:'Anybody Fallback';font-weight:700 900;src:local('Arial Bold'),local('Arial-BoldMT'),local('Liberation Sans Bold'),local('Liberation Sans');size-adjust:88%}
+:root{color-scheme:dark;--ink:#F4F5F2;--ink2:#C9CED3;--ink3:#8F959B;--rule:#3A4046;--ours:#5BE7A9;--theirs:#8EA6FF;--gold:#FFC83D;
+  --sans:'Signs','Anybody','Anybody Fallback',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --code:ui-monospace,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace;--gut:clamp(16px,3.4vw,48px)}
+*,*::before,*::after{box-sizing:border-box}
+html{background:#000;-webkit-text-size-adjust:100%}
+body{margin:0;background:#000;color:var(--ink);font:400 16px/1.45 var(--sans);font-stretch:84%;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;overflow-x:hidden}
+h1,h2,h3,p,ol,ul,dl,dd,pre{margin:0}
+ol,ul{padding:0;list-style:none}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.wrap{max-width:1180px;margin:0 auto}
+
+/* top bar: the same one the home page has */
+.nav{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px var(--gut)}
+.wm{display:inline-flex;align-items:center;min-height:44px;font-weight:900;font-size:17px;font-stretch:130%;letter-spacing:-.01em;text-decoration:none;white-space:nowrap}
+.nav .r{display:flex;align-items:center;gap:6px 16px;min-width:0}
+.nav .r a{white-space:nowrap;display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:14.5px;text-decoration:none;color:var(--ink2)}
+.nav .r .go{padding:0 13px;min-height:40px;border:1.5px solid var(--rule);border-radius:10px;color:var(--ink)}
+
+/* first screen: what it is, then the one thing to copy */
+.top{padding:22px var(--gut) 0}
+h1{max-width:11em;font-weight:900;font-size:clamp(44px,12.6vw,104px);line-height:.9;font-stretch:76%;letter-spacing:-.015em;text-wrap:balance}
+.sub{margin-top:18px;max-width:36em;font-size:17px;line-height:1.42;color:var(--ink2)}
+.addr{margin-top:30px;border-top:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);padding:16px var(--gut) 18px}
+.addr p{font-size:14px;color:var(--ink2)}
+.addr .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;margin-top:6px}
+.addr code{font-family:var(--sans);font-weight:900;font-stretch:88%;font-size:clamp(25px,7.1vw,60px);line-height:1.02;letter-spacing:-.02em;color:var(--ours);overflow-wrap:break-word}
+.addr small{display:block;margin-top:10px;font-size:14px;line-height:1.4;color:var(--ink2);max-width:44em}
+button.cp{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border:0;border-radius:10px;background:var(--ink);color:#000;font:800 15.5px/1 var(--sans);font-stretch:84%;cursor:pointer}
+button.cp.s{min-height:40px;padding:0 13px;border:1.5px solid var(--rule);background:none;color:var(--ink);font-weight:700;font-size:14px}
+button.cp[data-done]{background:var(--ours);border-color:var(--ours);color:#000}
+
+section{padding:52px var(--gut) 0}
+h2{font-weight:900;font-size:clamp(30px,8.4vw,54px);line-height:.98;font-stretch:76%;letter-spacing:-.01em;text-wrap:balance}
+.lede{margin-top:12px;max-width:40em;font-size:16px;line-height:1.45;color:var(--ink2)}
+h3{font-weight:800;font-size:19px;line-height:1.2}
+.who{display:block;margin:0 0 6px;font-weight:700;font-size:13.5px;color:var(--gold)}
+
+/* what you can ask: the question a person types, and what comes back */
+.cols{display:grid;gap:34px;margin-top:26px}
+.ask li{padding:13px 0 14px;border-top:1.5px solid var(--rule)}
+.ask li:first-child{border-top-color:var(--ink)}
+.ask q{display:block;font-weight:800;font-size:18px;line-height:1.22;quotes:"\201C" "\201D"}
+.ask span{display:block;margin-top:4px;font-size:14.5px;line-height:1.4;color:var(--ink2)}
+.ask em{font-style:normal;font-weight:700;color:var(--ink)}
+
+/* set it up: one block per app, three steps each */
+.apps{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:24px}
+.app{min-width:0;padding:18px 0 22px;border-top:1.5px solid var(--ink)}
+.app ol{margin-top:10px;counter-reset:n}
+.app ol li{position:relative;padding:5px 0 5px 30px;font-size:15.5px;line-height:1.42;color:var(--ink2);counter-increment:n}
+.app ol li::before{content:counter(n);position:absolute;left:0;top:5px;font-weight:900;font-size:15.5px;color:var(--ink);font-variant-numeric:tabular-nums}
+.app b{font-weight:700;color:var(--ink)}
+.app .n{margin-top:10px;font-size:14px;line-height:1.4;color:var(--ink3)}
+.codebox{display:flex;flex-direction:column;margin-top:12px;border:1.5px solid var(--rule);border-radius:10px}
+.codebox pre{padding:8px 14px 16px;overflow-x:auto;font:400 13px/1.5 var(--code);color:var(--ink);tab-size:2}
+.codebox .cp{align-self:flex-end;margin:8px 8px 0 0}
+.codebox pre i{font-style:normal;color:var(--gold)}
+.codebox pre.w{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* plans */
+.plans{margin-top:22px}
+.plans div{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:4px 16px;padding:13px 0;border-top:1.5px solid var(--rule)}
+.plans div:first-child{border-top-color:var(--ink)}
+.plans dt{font-weight:800;font-size:17px}
+.plans dt small{display:block;font-weight:400;font-size:13px;color:var(--ink3)}
+.plans dd{font-size:15.5px;line-height:1.42;color:var(--ink2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 24px;border-radius:10px;background:var(--ink);color:#000;font-weight:800;font-size:17px;text-decoration:none}
+.lnk{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:15px;color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;margin-top:22px}
+
+/* key and privacy */
+.facts{margin-top:22px;display:grid;gap:0}
+.facts li{padding:13px 0 14px;border-top:1.5px solid var(--rule);font-size:15.5px;line-height:1.45;color:var(--ink2);max-width:46em}
+.facts li:first-child{border-top-color:var(--ink)}
+.facts b{display:block;margin-bottom:2px;font-weight:800;font-size:17px;color:var(--ink)}
+
+.ft{margin-top:64px;border-top:1.5px solid var(--rule);font-size:13.5px;line-height:1.5;color:var(--ink3)}
+.ft .wrap{padding:22px var(--gut) 34px}
+.ft nav{display:flex;flex-wrap:wrap;gap:2px 20px;margin-bottom:10px}
+.ft nav a{display:inline-flex;align-items:center;min-height:40px;font-weight:700;color:var(--ink2);text-decoration:none}
+.nw{white-space:nowrap}
+
+@media (max-width:439px){.nav .r a:first-child{display:none}}
+@media (max-width:349px){.nav .r a:not(.go){display:none}.wm{font-size:15.5px}}
+@media (min-width:860px){
+  .top{padding-top:44px}
+  .sub{font-size:19px}
+  .lede{font-size:17px}
+  .cols{grid-template-columns:1fr 1fr;gap:56px}
+  .apps{grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:56px}
+  .facts{grid-template-columns:1fr 1fr;column-gap:56px}
+  .facts li:nth-child(2){border-top-color:var(--ink)}
+  section{padding-top:76px}
+}
+@media (prefers-reduced-motion:no-preference){button.cp{transition:background-color .12s,color .12s}}
+</style>
+</head>
+<body>
+<header class="nav wrap">
+  <a class="wm" href="/" aria-label="EducatedBets home">EducatedBets</a>
+  <div class="r"><a href="/report-card" data-cta="mcp_nav_record">Record</a><a href="/pricing" data-cta="mcp_nav_plans">Plans</a><a class="go" href="/login" data-cta="mcp_nav_login">Log in</a></div>
+</header>
+
+<main>
+<div class="wrap">
+  <div class="top">
+    <h1>Ask your assistant about tonight's games</h1>
+    <p class="sub">EducatedBets answers inside Claude, ChatGPT and other assistants: today's games, which side we lean to and why, the odds and which sportsbook has them, how the line has moved, and every result we have had. A lean is our read of a game. It is never a sure thing.</p>
+  </div>
+  <div class="addr">
+    <p>The address your assistant needs</p>
+    <div class="row"><code id="addr">https://<wbr>educatedbets.net/mcp</code><button type="button" class="cp" data-copy="https://educatedbets.net/mcp">Copy the address</button></div>
+    <small>Paste it where your app adds a connector or an MCP server. MCP (Model Context Protocol) is the open standard assistants use to read from a site. The first eight questions below need no account. The server's code is open: <a href="https://github.com/educatedbets/educatedbets-mcp" rel="noopener" data-cta="mcp_github_top">github.com/educatedbets/educatedbets-mcp</a>.</small>
+  </div>
+
+  <section aria-labelledby="h-ask">
+    <h2 id="h-ask">What you can ask</h2>
+    <p class="lede">Ask in your own words. The assistant chooses the right question to send us and gives you the answer with a link to the page it came from.</p>
+    <div class="cols">
+      <div>
+        <span class="who">No account needed</span>
+        <ul class="ask">
+          <li><q>What games are on tonight?</q><span>Teams, start times in US Eastern, and the score once a game is under way or over.</span></li>
+          <li><q>What's the score?</q><span>One game: whether it has started, is under way or is over, and the score.</span></li>
+          <li><q>What is the Lean of the day?</q><span>The one game we open in full for everyone: the side, the chance we give it, the posted odds with the sportsbook, and the reasons.</span></li>
+          <li><q>What are the odds on that game, and where?</q><span>To win, the spread and the total at two sportsbooks, each one named. Pro and Elite members see every sportsbook we list.</span></li>
+          <li><q>Who is hurt for that game?</q><span>Each team's injured players: position, status (out, doubtful, questionable) and the injury.</span></li>
+          <li><q>Has the line moved on that game?</q><span>The spread and the total when they opened and where they are now.</span></li>
+          <li><q>How did your last leans finish?</q><span>Each game, the side we leaned to, and whether it won or lost.</span></li>
+          <li><q>How accurate have you been?</q><span>Wins and losses overall, this month, the last 7 and 30 days, and by league. Every settled lean is counted, the losses too.</span></li>
+        </ul>
+      </div>
+      <div>
+        <span class="who">With your account (sign in, or a member key)</span>
+        <ul class="ask">
+          <li><q>What do you lean to in the Wild game, and why?</q><span>The lean and the full breakdown, the reasons for and against. <em>Opening a new game uses one of your day's opens</em>, and most assistants ask you first.</span></li>
+          <li><q>Who has the best odds on the over?</q><span>The best odds on one side of one game, the line, the sportsbook and when we saw it.</span></li>
+          <li><q>Which of today's leans have the biggest gap?</q><span>Today's leans, ordered by the gap between our chance and the chance the odds need to break even.</span></li>
+          <li><q>Who is out for the Lakers tonight?</q><span>Injuries with how much each one matters, and plain matchup facts: records, rest, recent form.</span></li>
+          <li><q>Any player props worth a look?</q><span>Player props with the line, both sides' odds and the sportsbook. <em>Pro and Elite.</em></span></li>
+          <li><q>Where is the market moving tonight?</q><span>Games where the sportsbook whose odds usually move first has moved before the others, a line that is moving now (with where it opened and where it is), or one sportsbook behind the rest. How many show depends on your plan.</span></li>
+          <li><q>How are my own bets doing?</q><span>The bets you logged with us and your record, plus the alerts you set up.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-set">
+    <h2 id="h-set">Set it up</h2>
+    <p class="lede">Three steps in each app. In Claude, members sign in with their EducatedBets account when Claude asks. Other apps take a member key: make it on your EducatedBets profile under Connect an assistant.</p>
+    <div class="apps">
+      <div class="app">
+        <h3>Claude</h3>
+        <ol>
+          <li>Open <b>Connectors</b>, choose <b>Add</b>, then <b>Add custom connector</b>.</li>
+          <li>Paste the address and choose <b>Add</b>. The no-account questions work straight away.</li>
+          <li>Ask a member question and Claude shows <b>Connect</b>. Sign in to EducatedBets (Google, email code or password), check the page and choose <b>Allow</b>.</li>
+        </ol>
+        <p class="n">Works in Claude on the web, on a computer and on a phone. Claude's Free plan allows one custom connector. To stop, remove the connector in Claude.</p>
+      </div>
+      <div class="app">
+        <h3>ChatGPT</h3>
+        <ol>
+          <li>On the web, open <b>chatgpt.com/plugins</b>, press the plus and choose <b>Add custom MCP server</b>.</li>
+          <li>Name it EducatedBets and paste the address as the <b>Server URL</b>.</li>
+          <li>For authentication choose <b>No authentication</b>, confirm, then <b>Create as a plugin</b> and install it. In a chat, type @ and choose EducatedBets.</li>
+        </ol>
+        <p class="n">ChatGPT has no place to enter a key yet, so it answers the eight no-account questions. Member questions work in Claude and in the apps below.</p>
+      </div>
+      <div class="app">
+        <h3>Cursor</h3>
+        <ol>
+          <li>Open the file <b>~/.cursor/mcp.json</b> (make it if it is not there).</li>
+          <li>Add the lines below. Without a key, leave the <b>headers</b> part out.</li>
+          <li>Reload the app. EducatedBets shows in its list of MCP servers.</li>
+        </ol>
+        <div class="codebox"><button type="button" class="cp s" data-copy-from="c-cursor">Copy</button><pre id="c-cursor">{
+  "mcpServers": {
+    "educatedbets": {
+      "url": "https://educatedbets.net/mcp",
+      "headers": { "Authorization": "Bearer <i>YOUR_KEY</i>" }
+    }
+  }
+}</pre></div>
+      </div>
+      <div class="app">
+        <h3>Claude Code and other apps</h3>
+        <ol>
+          <li>In Claude Code, run the line below in a terminal. To sign in instead of using a key, leave off everything from <b>--header</b> and run <b>/mcp</b> in Claude Code.</li>
+          <li>Start Claude Code and ask about tonight's games.</li>
+          <li>Any other app that takes a remote MCP server: give it the address and, for member answers, the header <b>Authorization: Bearer</b> followed by your key.</li>
+        </ol>
+        <div class="codebox"><button type="button" class="cp s" data-copy-from="c-cc">Copy</button><pre id="c-cc" class="w">claude mcp add --transport http educatedbets https://educatedbets.net/mcp --header "Authorization: Bearer <i>YOUR_KEY</i>"</pre></div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-plan">
+    <h2 id="h-plan">The assistant reads what your plan opens</h2>
+    <p class="lede">An answer never shows more than your plan shows on the site, and never less. Opens are shared: a game you open through the assistant is open on the site too.</p>
+    <dl class="plans">
+      <div><dt>No account</dt><dd>Today's games and scores, the Lean of the day in full, the odds at two sportsbooks, injuries, line moves, recent results and the full record.</dd></div>
+      <div><dt>Free</dt><dd>The same, plus your own bet log and the top market signal.</dd></div>
+      <div><dt>Analyst<small>14-day trial, no card</small></dt><dd>Three game breakdowns a day of your choice (each opens that game's matchup facts), injuries, today's leans ordered by the gap, and the top five market signals.</dd></div>
+      <div><dt>Pro</dt><dd>Fifteen game breakdowns a day, player props, the odds at every sportsbook we list, opening and current lines at each sportsbook, the Sim lab, and the top fifteen market signals.</dd></div>
+      <div><dt>Elite</dt><dd>Every game opens, and every player prop and market signal shows.</dd></div>
+    </dl>
+    <div class="cta"><a class="btn" href="/signup" data-cta="mcp_trial">Start the 14-day trial</a><a class="lnk" href="/pricing" data-cta="mcp_plans">See what each plan opens</a></div>
+  </section>
+
+  <section aria-labelledby="h-key">
+    <h2 id="h-key">Signing in, keys and your privacy</h2>
+    <ul class="facts">
+      <li><b>Signing in.</b>In Claude you sign in on our own page and choose Allow. Claude then holds a sign-in that lasts an hour and renews itself while you use it; 30 days without use and it lapses. It ends sooner when you remove the connector, when you reset your password, or when you ask us to end it.</li>
+      <li><b>Keys, for other apps.</b>Sign in, open Profile, then Connect an assistant. The key is shown once. You can have five, one per app, and removing one stops it at once.</li>
+      <li><b>It reads. It does not change your account.</b>Neither a sign-in nor a key can pay, change your plan, your password or your alerts, and nothing here places a bet. One question, opening a new game's breakdown, uses one of your day's opens.</li>
+      <li><b>We never see your conversation.</b>We receive only the tool the assistant calls and what it fills in, such as a game or a league. The company that makes your assistant handles your chat under its own terms.</li>
+      <li><b>What we record.</b>For each call: the tool's name, the time, how long it took, whether it worked, the game it was about, a one-way scrambled copy of what was filled in (not the text), which key or sign-in sent it (members only) and a scrambled form of the network address. We also count calls per tool and app each day, with nothing personal. We use it to keep the service running and to stop abuse.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="h-fix">
+    <h2 id="h-fix">If something does not work</h2>
+    <ul class="facts">
+      <li><b>Claude asks you to connect again.</b>Your sign-in ended (you removed the connector or reset your password). Choose Connect and sign in again.</li>
+      <li><b>"This key was removed or does not exist".</b>Make a new key on your profile under Connect an assistant and put it in the app.</li>
+      <li><b>No opens left today.</b>Opening a new game's breakdown uses one of your day's opens. Games you already opened stay open; the count resets each day.</li>
+      <li><b>No games.</b>Some leagues are off-season or have no games today. Ask about another league, or tomorrow.</li>
+      <li><b>Anything else.</b>Write to educatedbetscs@gmail.com with the time and the question you asked.</li>
+    </ul>
+  </section>
+</div>
+</main>
+
+<footer class="ft">
+  <div class="wrap">
+    <nav aria-label="Footer"><a href="/report-card" data-cta="mcp_foot_record">Record</a><a href="/pricing" data-cta="mcp_foot_plans">Plans</a><a href="/login" data-cta="mcp_foot_login">Log in</a><a href="/betting-splits" data-cta="mcp_foot_splits">Betting splits</a><a href="/learn" data-cta="mcp_foot_learn">Learn</a><a href="/legal">Terms</a><a href="/privacy">Privacy</a><a href="/responsible-gambling">Responsible gambling</a></nav>
+    <nav aria-label="Listed on"><a href="https://glama.ai/mcp/connectors/net.educatedbets/educatedbets" rel="noopener" data-cta="mcp_listed_glama">Listed on Glama</a><a href="https://registry.modelcontextprotocol.io/?q=educatedbets" rel="noopener" data-cta="mcp_listed_registry">Official MCP Registry</a><a href="https://github.com/educatedbets/educatedbets-mcp" rel="noopener" data-cta="mcp_listed_github">GitHub</a></nav>
+    <p>Research, not advice. 21+, bet responsibly. No guarantees: a lean is never a sure thing. Gambling problem? Call <span class="nw">1-800-GAMBLER</span>.</p>
+  </div>
+</footer>
+<script>
+(function(){
+  function done(b){var t=b.textContent;b.setAttribute("data-done","");b.textContent="Copied";setTimeout(function(){b.removeAttribute("data-done");b.textContent=t},1600)}
+  document.addEventListener("click",function(e){
+    var b=e.target.closest&&e.target.closest("button.cp");if(!b)return;
+    var from=b.getAttribute("data-copy-from"),el=from&&document.getElementById(from),txt=b.getAttribute("data-copy")||(el?el.textContent:"");
+    if(!txt)return;
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){done(b)},function(){sel(el)})}else sel(el);
+  });
+  function sel(el){el=el||document.getElementById("addr");var r=document.createRange();r.selectNodeContents(el);var s=getSelection();s.removeAllRanges();s.addRange(r)}
+})();
+</script>
+</body>
+</html>

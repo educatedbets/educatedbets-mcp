@@ -1,0 +1,28 @@
+{
+  "name": "educatedbets-mcp",
+  "version": "1.1.0",
+  "description": "Remote MCP server for EducatedBets sports research: today's games, the Lean of the day, odds at each sportsbook, line moves, injuries and a public graded record.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "repository": { "type": "git", "url": "https://github.com/educatedbets/educatedbets-mcp" },
+  "homepage": "https://educatedbets.net/mcp",
+  "scripts": {
+    "build": "node ./build.mjs",
+    "start": "node --enable-source-maps ./dist/index.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "redis": "^5.11.0",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^25.3.3",
+    "esbuild": "^0.27.3",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.4"
+  }
+}

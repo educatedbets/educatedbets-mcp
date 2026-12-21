@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "educatedbets": {
+      "url": "https://educatedbets.net/mcp",
+      "headers": { "Authorization": "Bearer YOUR_KEY" }
+    }
+  }
+}
