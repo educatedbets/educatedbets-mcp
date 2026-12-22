@@ -1,5 +1,10 @@
 # EducatedBets MCP server
 
+[![EducatedBets MCP connector](https://glama.ai/mcp/connectors/net.educatedbets/educatedbets/badges/score.svg)](https://glama.ai/mcp/connectors/net.educatedbets/educatedbets)
+[![MCP Registry](https://img.shields.io/badge/MCP_Registry-net.educatedbets%2Feducatedbets-blue)](https://registry.modelcontextprotocol.io/?q=educatedbets)
+[![Endpoint](https://img.shields.io/badge/endpoint-educatedbets.net%2Fmcp-0b7)](https://educatedbets.net/mcp)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+
 Ask your AI assistant about tonight's games. EducatedBets is a sports research site: today's games, which side we lean to and why, the odds and which sportsbook has them, how the line has moved, injuries, and every result we have had, graded in public.
 
 This repository is the source of the **remote MCP server** that runs at:
@@ -132,10 +137,22 @@ NFL, NBA, NHL, MLB, college football, college basketball, soccer (Premier League
 
 Please report problems to educatedbetscs@gmail.com. Do not open a public issue for a security problem.
 
+## Try it on Glama
+
+The server is listed as a [Glama connector](https://glama.ai/mcp/connectors/net.educatedbets/educatedbets) and [server](https://glama.ai/mcp/servers/educatedbets/educatedbets-mcp). There you can browse its tools, check its quality score, and test it online with Glama's [MCP Inspector](https://glama.ai/mcp/inspector) before adding it to your assistant.
+
+## Where it is listed
+
+- Official MCP Registry: [`net.educatedbets/educatedbets`](https://registry.modelcontextprotocol.io/?q=educatedbets)
+- Claude's connector directory (Settings → Connectors → browse)
+- Glama: [connector](https://glama.ai/mcp/connectors/net.educatedbets/educatedbets) · [server](https://glama.ai/mcp/servers/educatedbets/educatedbets-mcp)
+- MCP Servers: [mcpservers.org](https://mcpservers.org/servers/educatedbets-net-mcp)
+
 ## Links
 
 - Site: https://educatedbets.net
 - Connector guide: https://educatedbets.net/mcp
+- Betting splits by league: https://educatedbets.net/betting-splits
 - Public record: https://educatedbets.net/report-card
 - Responsible gambling: https://educatedbets.net/responsible-gambling
 
