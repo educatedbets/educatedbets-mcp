@@ -1,4 +1,6 @@
 # EducatedBets MCP server
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-educatedbets-educatedbets-mcp-8a49c4fb/badge.svg)](https://www.tensorblock.co/mcp/servers/github-educatedbets-educatedbets-mcp-8a49c4fb)
+
 
 [![EducatedBets MCP connector](https://glama.ai/mcp/connectors/net.educatedbets/educatedbets/badges/score.svg)](https://glama.ai/mcp/connectors/net.educatedbets/educatedbets)
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-net.educatedbets%2Feducatedbets-blue)](https://registry.modelcontextprotocol.io/?q=educatedbets)
