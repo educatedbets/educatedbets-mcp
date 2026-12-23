@@ -315,6 +315,14 @@ describe("public answers", () => {
     expect((await run("beta_tests", "pro", {})).url).toBe("https://educatedbets.net/?utm_source=mcp&utm_medium=mcp&utm_campaign=beta_tests#/beta");
     expect((await run("todays_games", "anon", {})).url).toMatch(/\/betting-splits\?/);
   });
+  it("beta_tests below Pro: a locked lean never names its test (the name can give the side away), 12-23", async () => {
+    const t = await run("beta_tests", "trial", {});
+    const row = (t.leans as any[])[0];
+    expect(row).toMatchObject({ locked: true, how_to_open: "open_breakdown" });
+    expect(row).not.toHaveProperty("test");
+    expect(JSON.stringify(t)).not.toMatch(/road favourites/);
+    expect(((await run("beta_tests", "pro", {})).leans as any[])[0]).toMatchObject({ test: "NHL road favourites" });
+  });
   it("track_record: game results only by default; include_props switches; no units", async () => {
     const a = await run("track_record", "anon");
     expect(a).toMatchObject({ scope: "game results only", overall: { wins: 28, losses: 22, win_rate_pct: 56 }, last_7_days: { win_rate_pct: 57.1 } });

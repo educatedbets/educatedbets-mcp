@@ -515,7 +515,8 @@ const betaTests: ToolDef = {
     const leans = rows.slice(0, 20).map((r) => {
       const t = splitMatchup(r.matchup);
       const base = { game_id: String(r.gameId), league: name(r.league), game: matchup(t), start_et: etText(r.gameTime), test: cleanSentence(r.laneTitle ?? r.lane?.title, 80), url: gameUrl(String(r.gameId), tool) };
-      if (r.locked === true) return { ...base, locked: true, how_to_open: r.unlock === "open" ? "open_breakdown" : null };
+      // A locked lean never names its test: a test's name can give the side away ("NBA road teams", "…(overs)").
+      if (r.locked === true) { const { test: _t, ...rest } = base; return { ...rest, locked: true, how_to_open: r.unlock === "open" ? "open_breakdown" : null }; }
       return { ...base, lean: cleanSentence(r.pick, 120), market: name(r.marketLabel ?? r.market), odds: oddsWithBook(r.price, r.book), logged_et: etText(r.loggedAt) };
     });
     const open = leans.filter((l: any) => !l.locked);
