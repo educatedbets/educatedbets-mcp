@@ -373,7 +373,10 @@ const bestOdds: ToolDef = {
       ...head, team, odds: best.odds.odds, sportsbook: best.odds.sportsbook, line: best.line != null ? (args.market === "spread" ? lineText(best.line) : best.line) : null,
       seen_et: etText(best.seen), books_compared: books.length, ...(limited ? { more_sportsbooks_with: "Pro", plans_url: plansUrl(tool) } : {}),
       url,
-      summary: `${matchup(g)}: the best odds on ${args.market === "moneyline" ? `${sideText} to win` : args.market === "spread" ? `${sideText} ${best.line != null ? lineText(best.line) : ""}`.trim() : `the ${args.side}${best.line != null ? ` ${best.line}` : ""}`} are ${oddsAt(best.odds)}${best.seen ? ` (seen ${etText(best.seen)})` : ""}.${limited ? ` Compared across the ${books.length} sportsbooks your plan shows; Pro compares more.` : ""}`,
+      // Below Pro (J TG 7592, 12-23) the app sends DraftKings and FanDuel only: say whose odds they are, never "best".
+      summary: limited
+        ? `${matchup(g)}: ${res.body?.onlyOther ? `DraftKings and FanDuel have no odds on this yet, so this is ${best.odds.sportsbook}'s: ` : "at DraftKings and FanDuel, the sportsbooks on this plan, "}${args.market === "moneyline" ? `${sideText} to win` : args.market === "spread" ? `${sideText} ${best.line != null ? lineText(best.line) : ""}`.trim() : `the ${args.side}${best.line != null ? ` ${best.line}` : ""}`} is ${oddsAt(best.odds)}${best.seen ? ` (seen ${etText(best.seen)})` : ""}. Pro compares every sportsbook and shows the best odds.`
+        : `${matchup(g)}: the best odds on ${args.market === "moneyline" ? `${sideText} to win` : args.market === "spread" ? `${sideText} ${best.line != null ? lineText(best.line) : ""}`.trim() : `the ${args.side}${best.line != null ? ` ${best.line}` : ""}`} are ${oddsAt(best.odds)}${best.seen ? ` (seen ${etText(best.seen)})` : ""}.${limited ? ` Compared across the ${books.length} sportsbooks your plan shows; Pro compares more.` : ""}`,
     };
   },
 };

@@ -451,7 +451,9 @@ const marketSignals: ToolDef = {
     }));
     const more = res.body?.locked === true;
     const extra = more ? ` More signals show on higher plans: ${planLocked(tool, 2, pageUrl("/", tool), "").plans_url}` : "";
-    const line = (x: typeof signals[number]) => `${matchup(x)}: ${x.sentence}${x.best_odds ? ` Best odds on ${x.toward}: ${oddsAt(x.best_odds)}.` : ""}`;
+    // Below Pro (J TG 7592) the app keeps a price only at DraftKings / FanDuel: name the book, never "best".
+    const proView = Number(res.body?.level) >= 2;
+    const line = (x: typeof signals[number]) => `${matchup(x)}: ${x.sentence}${x.best_odds ? ` ${proView ? "Best odds" : "Odds"} on ${x.toward}: ${oddsAt(x.best_odds)}.` : ""}`;
     const url = signals.length ? signals[0].url : pageUrl("/", tool);
     if (!signals.length) return quiet({ signals, more_on_higher_plans: more, url, summary: "No market signals right now." });
     return {
