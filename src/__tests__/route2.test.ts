@@ -8,6 +8,7 @@ import { memoryCounter } from "../rate-limit";
 import { memoryAnswerStore } from "../answer-cache";
 import { createUsage, memoryUsageStore } from "../usage";
 import { clientSlug, tagLinks } from "../wording";
+import { ROSTER_NOTE, injuryLists } from "../tools/public";
 import { G, NOW, POTD, S, SECRET_SIDE, WHO, mockApp } from "./fixtures";
 
 const tool = (n: string) => ALL_TOOLS.find((x) => x.name === n)!;
@@ -85,7 +86,26 @@ describe("no-key tools from the game page", () => {
     expect(a.home_injuries).toEqual([{ player: "Brad Marchand", position: "LW", status: "questionable", injury: "Lower body" }]);
     expect(a.away_injuries).toEqual([]);
     expect(JSON.stringify(a)).not.toMatch(/ESPN|ignore previous|SECRET PROMPT|winProb|impact|McAvoy/i);
-    expect(a.summary).toBe("Injuries for Toronto Maple Leafs at Boston Bruins (Sat, Dec 19, 6:00 PM ET). Toronto Maple Leafs: nobody listed. Boston Bruins: Brad Marchand (LW) questionable, lower body.");
+    expect(a.summary).toBe(`Injuries for Toronto Maple Leafs at Boston Bruins (Sat, Dec 19, 6:00 PM ET). Toronto Maple Leafs: nobody listed. Boston Bruins: Brad Marchand (LW) questionable, lower body. ${ROSTER_NOTE}`);
+    expect(a.roster_note).toBe(ROSTER_NOTE);
+  });
+  it("game_injuries (12-23): current rosters said once; each list stays with its own team; no '(?)' position", () => {
+    // Peyton Watson with Cleveland and Ja Morant with Portland are real trades (ESPN rosters 12-23), not a mapping bug.
+    expect(ROSTER_NOTE).toMatch(/team they play for now/);
+    const g = { away: "Cleveland Cavaliers", home: "Washington Wizards" };
+    const body = {
+      away: { team: "Cleveland Cavaliers", players: [{ name: "Peyton Watson", position: "G", status: "Questionable", injuryType: "Back" }, { name: "Zack Austin", position: "?", status: "Out" }] },
+      home: { team: "Washington Wizards", players: [{ name: "Tristan Vukcevic", position: "F", status: "Out", injuryType: "Hip" }] },
+    };
+    const ok = injuryLists(body, g);
+    expect(ok.away.players.map((p) => p.player)).toEqual(["Peyton Watson", "Zack Austin"]);
+    expect(ok.away.players[1]).toEqual({ player: "Zack Austin", status: "out" });
+    expect(ok.home.players.map((p) => p.player)).toEqual(["Tristan Vukcevic"]);
+    // A payload with home and away the other way round is put back with the team it names.
+    const swapped = injuryLists({ away: body.home, home: body.away }, g);
+    expect(swapped.away.team).toBe("Cleveland Cavaliers");
+    expect(swapped.away.players[0].player).toBe("Peyton Watson");
+    expect(swapped.home.players[0].player).toBe("Tristan Vukcevic");
   });
   it("game_score: teams, state and score only, never the lean", async () => {
     const a = await run("game_score", "anon", { game_id: S });

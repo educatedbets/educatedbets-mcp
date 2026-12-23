@@ -174,26 +174,39 @@ interface Teams { away: string | null; home: string | null; league?: string | nu
  * Opened and now, in numbers (cold read #21-#25): the spread from the favourite's side ("the Packers opened -3 and
  * are -3.5 now"), the total as two numbers (no unit, so hockey and soccer goals and baseball runs read right).
  */
+/**
+ * The sportsbook a market's move is measured at (2026-12-23): open and now must be the SAME book. The main app sends
+ * per-market books (spreadBook / totalBook); older payloads only `book`. Two different books named → no move for that
+ * market (a Claude answer once said "the total dropped 3 points": FanDuel's opener against DraftKings' line now).
+ * Undefined = no book named on either end (reported, without a book).
+ */
+export function moveBook(open: any, now: any, market: "spread" | "total"): string | null | undefined | false {
+  const key = market === "spread" ? "spreadBook" : "totalBook";
+  const o = open?.[key] ?? open?.book ?? null, n = now?.[key] ?? now?.book ?? null;
+  if (o && n) return o === n ? bookTitle(o) : false;
+  // Only one end names a book (e.g. a consensus opener with none): not provably the same book, so no move.
+  return !o && !n && !open?.basis ? undefined : false;
+}
 export function describeLine(ls: any, g: Teams) {
   const open = ls?.open ?? null, now = ls?.now ?? null;
   const out: { spread?: Record<string, unknown>; total?: Record<string, unknown>; sentences: string[] } = { sentences: [] };
-  if (typeof open?.spread === "number" && typeof now?.spread === "number") {
+  const sb = moveBook(open, now, "spread");
+  if (typeof open?.spread === "number" && typeof now?.spread === "number" && sb !== false) {
     const homeFav = now.spread <= 0;
     const team = (homeFav ? g.home : g.away) ?? (homeFav ? "the home team" : "the away team");
     const o = lineText(homeFav ? open.spread : -open.spread)!, n = lineText(homeFav ? now.spread : -now.spread)!;
-    out.spread = { team, opened: o, now: n };
-    out.sentences.push(o === n ? `The spread has not moved: ${team} ${n}.` : `${team} opened ${o} on the spread and are ${n} now.`);
+    const at = sb ? ` at ${sb}` : "";
+    out.spread = { team, opened: o, now: n, ...(sb ? { sportsbook: sb } : {}) };
+    out.sentences.push(o === n ? `The spread${at} has not moved: ${team} ${n}.` : `${team} opened ${o} on the spread${at} and are ${n} now.`);
   }
-  if (typeof open?.total === "number" && typeof now?.total === "number") {
-    out.total = { opened: open.total, now: now.total };
-    out.sentences.push(open.total === now.total ? `The total has not moved from ${now.total}.` : `The total opened ${open.total} and is ${now.total} now.`);
+  const tb = moveBook(open, now, "total");
+  if (typeof open?.total === "number" && typeof now?.total === "number" && tb !== false) {
+    const at = tb ? ` at ${tb}` : "";
+    out.total = { opened: open.total, now: now.total, ...(tb ? { sportsbook: tb } : {}) };
+    out.sentences.push(open.total === now.total ? `The total${at} has not moved from ${now.total}.` : `The total${at} opened ${open.total} and is ${now.total} now.`);
   }
   return out;
 }
-const lineSources = (ls: any) => ({
-  opened_from: bookTitle(ls?.open?.book) ?? "the first odds we saw",
-  ...(bookTitle(ls?.now?.book) ? { now_from: bookTitle(ls?.now?.book) } : {}),
-});
 
 const lineMoves: ToolDef = {
   name: "line_moves",
@@ -214,16 +227,15 @@ const lineMoves: ToolDef = {
       const g = (await findGame(ctx, id)) ?? { away: null, home: null, league: null, start_et: null, sport_key: null };
       const ls = res.body?.lineState ?? null;
       const d = describeLine(ls, g);
-      const src = lineSources(ls);
       const moves = [
         ...(d.spread ? [{ market: "spread", ...d.spread }] : []),
         ...(d.total ? [{ market: "total", ...d.total }] : []),
       ];
-      const srcText = moves.length ? ` Opening line: ${src.opened_from === "the first odds we saw" ? "the first odds we saw" : src.opened_from}${src.now_from ? `; now: ${src.now_from}` : ""}.` : "";
+      const note = " Each move is one sportsbook's opening line against its own line now.";
       return {
         game_id: id, league: g.league, away: g.away, home: g.home, start_et: g.start_et,
-        opened_et: etText(ls?.open?.at), ...src, moves, url,
-        summary: moves.length ? `${matchup(g)}: ${d.sentences.join(" ")}${srcText}` : `${matchup(g)}: no line moves recorded yet.`,
+        ...(moves.length ? { opened_et: etText(ls?.open?.at) } : {}), moves, url,
+        summary: moves.length ? `${matchup(g)}: ${d.sentences.join(" ")}${note}` : `${matchup(g)}: no line move recorded yet (we only compare a sportsbook's opening line with the same sportsbook's line now).`,
       };
     }
     const league = leagueArg(args.sport);
@@ -251,7 +263,7 @@ const lineMoves: ToolDef = {
       }
       return {
         game_id: gid, league: t.league, away: t.away, home: t.home, start_et: etText(r.gameTime),
-        ...(d.spread ? { spread: d.spread } : {}), ...(d.total ? { total: d.total } : {}), ...(ls ? lineSources(ls) : {}),
+        ...(d.spread ? { spread: d.spread } : {}), ...(d.total ? { total: d.total } : {}),
         sentence, url: gameUrl(gid, tool),
       };
     }));
@@ -537,7 +549,26 @@ function injuredOut(p: any) {
   const player = name(p?.name);
   if (!status || !player || cleanSentence(player) == null) return null;
   const injury = cleanSentence(p?.injuryType, 40);
-  return { player, position: name(p?.position), status, ...(injury ? { injury } : {}) };
+  // The official report lists some players with no position ("?"): leave it out rather than print "(?)".
+  const position = name(p?.position);
+  return { player, ...(position && /[a-z]/i.test(position) ? { position } : {}), status, ...(injury ? { injury } : {}) };
+}
+/** 2026-12-23: a Claude answer flagged Peyton Watson under Cleveland "as a mistake" (a real trade: ESPN's roster lists
+ *  him with the Cavaliers). Said once so a model does not "correct" a current roster from older knowledge. */
+export const ROSTER_NOTE = "Players are listed with the team they play for now (current rosters and the latest injury report), so a recently traded player appears with his new team.";
+const sameTeam = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+type Injured = NonNullable<ReturnType<typeof injuredOut>>;
+export interface InjuryList { team: string | null; players: Injured[] }
+/** Pure: the two lists of GET /api/games/:id/injuries. Each list goes with the team the report names on it: a payload
+ *  with home and away the other way round from the game is swapped back. */
+export function injuryLists(b: any, g: { away: string | null; home: string | null } | null): { away: InjuryList; home: InjuryList } {
+  const team = (t: any): InjuryList => ({
+    team: name(t?.team),
+    players: (Array.isArray(t?.players) ? t.players : []).map(injuredOut).filter((x: Injured | null): x is Injured => !!x).slice(0, 15),
+  });
+  const away = team(b?.away), home = team(b?.home);
+  if (g && sameTeam(away.team, g.home) && sameTeam(home.team, g.away)) return { away: home, home: away };
+  return { away, home };
 }
 const gameInjuries: ToolDef = {
   name: "game_injuries",
@@ -553,16 +584,10 @@ const gameInjuries: ToolDef = {
     const res = await ctx.app.get(`/api/games/${encodeURIComponent(id)}/injuries`);
     const gate = gateOf(res, tool, url, "This game's injury list", ctx.who);
     if (gate) return gate;
-    const b = res.body ?? {};
     const g = await findGame(ctx, id);
-    type Injured = NonNullable<ReturnType<typeof injuredOut>>;
-    const team = (t: any): { team: string | null; players: Injured[] } => ({
-      team: name(t?.team),
-      players: (Array.isArray(t?.players) ? t.players : []).map(injuredOut).filter((x: Injured | null): x is Injured => !!x).slice(0, 15),
-    });
-    const away = team(b.away), home = team(b.home);
+    const { away, home } = injuryLists(res.body ?? {}, g);
     const teams = { away: g?.away ?? away.team, home: g?.home ?? home.team };
-    const line = (t: ReturnType<typeof team>, fallback: string | null) => {
+    const line = (t: InjuryList, fallback: string | null) => {
       const who = t.team ?? fallback ?? "One team";
       if (!t.players.length) return `${who}: nobody listed.`;
       return `${who}: ${t.players.map((p) => `${p.player}${p.position ? ` (${p.position})` : ""} ${p.status}${p.injury ? `, ${p.injury.toLowerCase()}` : ""}`).join("; ")}.`;
@@ -570,8 +595,8 @@ const gameInjuries: ToolDef = {
     const when = g?.start_et ? ` (${g.start_et})` : "";
     return {
       game_id: id, league: g?.league ?? null, away: teams.away, home: teams.home, start_et: g?.start_et ?? null,
-      away_injuries: away.players, home_injuries: home.players, url,
-      summary: `Injuries for ${matchup(teams)}${when}. ${line(away, teams.away)} ${line(home, teams.home)}`,
+      away_injuries: away.players, home_injuries: home.players, roster_note: ROSTER_NOTE, url,
+      summary: `Injuries for ${matchup(teams)}${when}. ${line(away, teams.away)} ${line(home, teams.home)} ${ROSTER_NOTE}`,
     };
   },
 };

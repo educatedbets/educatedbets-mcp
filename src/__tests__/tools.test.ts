@@ -333,11 +333,31 @@ describe("public answers", () => {
   it("line_moves: our own sentences, never the server's text", async () => {
     const a = await run("line_moves", "anon", {});
     expect((a.games as any[])[0].sentence).toBe("Toronto Maple Leafs at Boston Bruins: Boston Bruins opened -1 on the spread and are -1.5 now. The total opened 6 and is 6.5 now.");
-    expect((a.games as any[])[0]).toMatchObject({ spread: { team: "Boston Bruins", opened: "-1", now: "-1.5" }, total: { opened: 6, now: 6.5 }, opened_from: "the first odds we saw" });
+    expect((a.games as any[])[0]).toMatchObject({ spread: { team: "Boston Bruins", opened: "-1", now: "-1.5" }, total: { opened: 6, now: 6.5 } });
+    expect((a.games as any[])[0]).not.toHaveProperty("opened_from");
     expect(a.summary).toMatch(/^The biggest line moves on upcoming games: /);
     expect(a.url).toMatch(/\/game\/g1abcdef\?/);
     const g = await run("line_moves", "anon");
-    expect(g.summary).toBe("Toronto Maple Leafs at Boston Bruins: Boston Bruins opened -1 on the spread and are -1.5 now. The total opened 6 and is 6.5 now. Opening line: the first odds we saw.");
+    expect(g.summary).toBe("Toronto Maple Leafs at Boston Bruins: Boston Bruins opened -1 on the spread and are -1.5 now. The total opened 6 and is 6.5 now. Each move is one sportsbook's opening line against its own line now.");
+  });
+  it("line_moves (12-23): a move is measured at ONE sportsbook and names it; two books never make a move", async () => {
+    const { describeLine } = await import("../tools/public");
+    const g = { away: "Denver Nuggets", home: "Los Angeles Lakers" };
+    // The bug: FanDuel's opener (236.5) against DraftKings' line now (233.5) read as a 3-point drop.
+    const mixed = describeLine({ open: { spread: -4.5, total: 236.5, book: "fanduel" }, now: { spread: -4.5, total: 233.5, book: "draftkings" } }, g);
+    expect(mixed.sentences).toEqual([]);
+    expect(mixed.total).toBeUndefined();
+    // Per-market books from the main app: DraftKings' own opener 235.5 → 233.5.
+    const same = describeLine({
+      open: { spread: -4.5, total: 235.5, spreadBook: "draftkings", totalBook: "draftkings" },
+      now: { spread: -4.5, total: 233.5, spreadBook: "draftkings", totalBook: "draftkings", book: "draftkings" },
+    }, g);
+    expect(same.sentences).toEqual(["The spread at DraftKings has not moved: Los Angeles Lakers -4.5.", "The total at DraftKings opened 235.5 and is 233.5 now."]);
+    expect(same.total).toEqual({ opened: 235.5, now: 233.5, sportsbook: "DraftKings" });
+    // A market with no opener at that book (open total null) is left out; a consensus opener with no book is no move.
+    expect(describeLine({ open: { spread: -4.5, total: null, spreadBook: "fanduel" }, now: { spread: -5, total: 233.5, spreadBook: "fanduel", totalBook: "draftkings" } }, g).sentences)
+      .toEqual(["Los Angeles Lakers opened -4.5 on the spread at FanDuel and are -5 now."]);
+    expect(describeLine({ open: { spread: -4.5, total: 236.5, book: null, basis: "first odds we saw" }, now: { spread: -4.5, total: 233.5, book: "draftkings" } }, g).sentences).toEqual([]);
   });
   it("injuries: no news text copied", async () => {
     const a = await run("injuries", "pro");
