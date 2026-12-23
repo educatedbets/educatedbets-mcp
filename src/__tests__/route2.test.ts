@@ -102,6 +102,11 @@ describe("no-key tools from the game page", () => {
     expect(ok.away.players[1]).toEqual({ player: "Zack Austin", status: "out" });
     expect(ok.home.players.map((p) => p.player)).toEqual(["Tristan Vukcevic"]);
     // A payload with home and away the other way round is put back with the team it names.
+    // J TG 7614/7620: the effect level only when the app sent one (Pro+), the points only with it (Elite).
+    const pro = injuryLists({ away: { team: "Cleveland Cavaliers", players: [{ name: "A B", position: "G", status: "Out", impactLevel: "Big" }] }, home: { team: "Washington Wizards", players: [{ name: "C D", position: "F", status: "Out", impactLevel: "Small", winChancePts: 0.8 }] } }, g);
+    expect(pro.away.players[0]).toEqual({ player: "A B", position: "G", status: "out", effect_on_game: "big" });
+    expect(pro.home.players[0]).toEqual({ player: "C D", position: "F", status: "out", effect_on_game: "small", win_chance_points: 0.8 });
+    expect(ok.away.players[0]).not.toHaveProperty("effect_on_game");
     const swapped = injuryLists({ away: body.home, home: body.away }, g);
     expect(swapped.away.team).toBe("Cleveland Cavaliers");
     expect(swapped.away.players[0].player).toBe("Peyton Watson");

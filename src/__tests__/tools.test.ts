@@ -371,6 +371,13 @@ describe("public answers", () => {
     const a = await run("injuries", "pro");
     expect((a.injuries as any[])[0]).toEqual({ player: "Brad Marchand", team: "Boston Bruins", league: "NHL", position: "LW", status: "Questionable", how_much_it_matters: "a big loss", game_id: G, opponent: "Toronto Maple Leafs" });
   });
+  it("injuries (J TG 7614/7620): below Pro no 'how much it matters' (the old impact word is never read); Elite adds the points", async () => {
+    const t = await run("injuries", "trial");
+    expect((t.injuries as any[])[0].how_much_it_matters).toBeNull();
+    expect(JSON.stringify(t)).not.toMatch(/win_chance|a big loss/);
+    const e = await run("injuries", "elite");
+    expect((e.injuries as any[])[0]).toMatchObject({ how_much_it_matters: "a big loss", win_chance_points: 6.2 });
+  });
 });
 
 describe("cold read 12-19", () => {

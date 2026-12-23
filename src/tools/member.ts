@@ -711,7 +711,7 @@ const propScanner: ToolDef = {
 const injuries: ToolDef = {
   name: "injuries",
   title: "Injuries",
-  description: "Use this when someone asks who is hurt or out for today's games. Returns the player, team, status and how much it matters, in our words. Filter by sport, team or game.",
+  description: "Use this when someone asks who is hurt or out for today's games. Returns the player, team and status; on Pro and up also how much it matters, in our words (Elite adds the points of win chance). Filter by sport, team or game.",
   input: { sport: SPORT, team: z.string().max(60).optional(), game_id: GAME_ID.optional() }, readOnly: true, anonymous: false,
   async run(args, ctx) {
     const tool = "injuries";
@@ -722,13 +722,16 @@ const injuries: ToolDef = {
     const league = leagueArg(args.sport);
     const team = typeof args.team === "string" ? args.team.toLowerCase() : null;
     const id = gameIdArg(args.game_id);
-    const IMPACT: Record<string, string> = { High: "a big loss", Medium: "matters some", Low: "a small loss" };
+    // J TG 7614/7620 (12-23): the app sends `impactLevel` to Pro and up and `winChancePts` to Elite; below Pro neither.
+    const IMPACT: Record<string, string> = { Big: "a big loss", Some: "matters some", Small: "a small loss" };
     const list = (Array.isArray(res.body?.injuries) ? res.body.injuries : [])
       .filter((r: any) => sameLeague(r?.league, league) && (!team || String(r?.team ?? "").toLowerCase().includes(team)) && (!id || String(r?.gameId) === id))
       .slice(0, 40)
       .map((r: any) => ({
         player: name(r.player), team: name(r.team), league: name(r.league), position: name(r.position), status: name(r.status),
-        how_much_it_matters: IMPACT[String(r.impact)] ?? null, game_id: r.gameId ? String(r.gameId) : null, opponent: name(r.opponent),
+        how_much_it_matters: IMPACT[String(r.impactLevel)] ?? null,
+        ...(IMPACT[String(r.impactLevel)] && r.winChancePts != null && Number.isFinite(Number(r.winChancePts)) && Number(r.winChancePts) > 0 ? { win_chance_points: Number(r.winChancePts) } : {}),
+        game_id: r.gameId ? String(r.gameId) : null, opponent: name(r.opponent),
       }));
     return {
       injuries: list, url,

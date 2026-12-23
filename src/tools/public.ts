@@ -541,7 +541,7 @@ const gameOdds: ToolDef = {
 
 // ── game_injuries ────────────────────────────────────────────────────────────
 // The game page's injury list (GET /api/games/:id/injuries, open to everyone). Names, positions, status and the
-// injury only: no news text, no source, no weight of any kind.
+// injury: no news text, no source. Pro keys also get a plain effect level; Elite keys the points of win chance.
 const STATUS_WORDS: Record<string, string> = {
   out: "out", doubtful: "doubtful", questionable: "questionable", probable: "probable", "day-to-day": "day-to-day",
   ir: "on injured reserve", pup: "out (physically unable to perform list)",
@@ -553,8 +553,16 @@ function injuredOut(p: any) {
   const injury = cleanSentence(p?.injuryType, 40);
   // The official report lists some players with no position ("?"): leave it out rather than print "(?)".
   const position = name(p?.position);
-  return { player, ...(position && /[a-z]/i.test(position) ? { position } : {}), status, ...(injury ? { injury } : {}) };
+  // J TG 7614/7620 (12-23): the app sends `impactLevel` to Pro and up and `winChancePts` to Elite only; below Pro neither
+  // field exists, so nothing of the injury model's reaches a lower plan's answer.
+  const level = IMPACT_LEVEL_SAY[String(p?.impactLevel ?? "")];
+  const pts = Number(p?.winChancePts);
+  return {
+    player, ...(position && /[a-z]/i.test(position) ? { position } : {}), status, ...(injury ? { injury } : {}),
+    ...(level ? { effect_on_game: level } : {}), ...(level && p?.winChancePts != null && Number.isFinite(pts) && pts > 0 ? { win_chance_points: pts } : {}),
+  };
 }
+const IMPACT_LEVEL_SAY: Record<string, string> = { Big: "big", Some: "some", Small: "small" };
 /** 2026-12-23: a Claude answer flagged Peyton Watson under Cleveland "as a mistake" (a real trade: ESPN's roster lists
  *  him with the Cavaliers). Said once so a model does not "correct" a current roster from older knowledge. */
 export const ROSTER_NOTE = "Players are listed with the team they play for now (current rosters and the latest injury report), so a recently traded player appears with his new team.";
@@ -592,7 +600,7 @@ const gameInjuries: ToolDef = {
     const line = (t: InjuryList, fallback: string | null) => {
       const who = t.team ?? fallback ?? "One team";
       if (!t.players.length) return `${who}: nobody listed.`;
-      return `${who}: ${t.players.map((p) => `${p.player}${p.position ? ` (${p.position})` : ""} ${p.status}${p.injury ? `, ${p.injury.toLowerCase()}` : ""}`).join("; ")}.`;
+      return `${who}: ${t.players.map((p) => `${p.player}${p.position ? ` (${p.position})` : ""} ${p.status}${p.injury ? `, ${p.injury.toLowerCase()}` : ""}${p.effect_on_game ? ` (effect on the game: ${p.effect_on_game}${p.win_chance_points != null ? `, about ${p.win_chance_points} points of win chance` : ""})` : ""}`).join("; ")}.`;
     };
     const when = g?.start_et ? ` (${g.start_et})` : "";
     return {
